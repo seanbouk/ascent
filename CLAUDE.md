@@ -14,6 +14,8 @@ Read docs/design.md before changing the renderer. Sean prefers plain, direct pro
   and passes a sub-CPU-drawn tilemap through 2M Word RAM once per vblank. Checked in
   headless Genesis Plus GX and EmulatorJS; not yet on the MegaSD.
 - Build and test instructions: docs/dev-setup.md.
+- harness/ runs 68000 kernels on a cycle-exact core against prototype data
+  (harness/README.md). Edge walks measured at about 1.2M cycles a frame: see design.md.
 - Every fps figure in docs/design.md is an ESTIMATE from guessed cycle costs, not a
   measurement. Do not quote them as measured.
 

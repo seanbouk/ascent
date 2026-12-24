@@ -38,7 +38,23 @@ surface until it ends, from both corners. If both reach past each other, the nea
 | Cast, skipping flat areas | 718 | 642 | 0 | 0.225% |
 | Face reuse, 1 in 16 checked | 62 | 633 | 108 | 0.026% |
 
-## Speed ESTIMATES
+## Measured cycle counts (harness/, Moira 68000 core, sub CPU RAM assumed zero-wait)
+- Edge slot without a divide (compare and subtract): 97 cycles average, 140 worst, no
+  errors. DIVU/DIVS versions: 225-235 average. Use the divide-free one everywhere.
+- Whole extent() walk as the prototype does it: about 1,860 cycles, 655 walks a frame,
+  so about 1.2M cycles (98ms) a frame. About 5x the estimate below, so 25fps does not
+  hold with the walk written this way.
+- 72% of each walk is setup (12 MULS plus loads). With setup values supplied ready-made
+  the walk is 514 cycles (27ms a frame). Next: compute the D*pl and D*g products once per
+  corner and surface and share them between neighbouring sides, stepping F by constant
+  adds. This is also the cheap way into "follow each edge line once".
+- Camera in 8.8 fixed point, ray directions s1.14: distances are exact and F is an exact
+  long from one muls.w. Snapping the camera to 1/256 block moves 1.7-2.7% of slots
+  against the JS floats; use one snapped camera everywhere.
+- Not yet counted: the real surface check per step (guess 40-80 cycles), rays, faces,
+  tile writes.
+
+## Speed ESTIMATES (superseded for edges by the measurements above)
 Assumed cycles: 350 a ray, 70 a grid step, 350 an edge sum, 700 a face, 100 a culled
 face, 40 per corner a face covers, 120 a tile. All guesses.
 - Mega Drive at 7.67MHz: about 15fps, or 19 without the scroll border, before game logic.
