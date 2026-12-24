@@ -1,0 +1,6 @@
+build/
+disc_root/
+*.iso
+res/
+src/palette.inc
+src/bootfont.inc

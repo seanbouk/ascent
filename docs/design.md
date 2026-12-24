@@ -70,6 +70,19 @@ surface until it ends, from both corners. If both reach past each other, the nea
   about 0.5M), polygons to tile corners and sides 1.09M, tiles 0.83M. Total 3.01M
   (241ms, about 4fps), or 2.17M with tiles on the main CPU. About 40% cheaper than the
   block grid, still about 3x over budget for 12.5fps.
+- Bitmap back end (harness/bitmap, disc_tests/bitmap): flat-shaded 256x160 4bpp bitmap
+  in 1M Word RAM, read by the main CPU through the cell image view as tiles. Fill of the
+  portal polygons, painter's order, tuned: 571k cycles (45.7ms) average, 65ms worst;
+  cost is per row and span, not per pixel. On a disc in Genesis Plus GX (PAL): transfer
+  alone gives 25 images a second (a full image takes two vblank DMA periods; blanking
+  the unused border lines raises a period from 17 to 27 tile columns), 21 with the fill
+  running. NTSC is calculated at about 12 a second, 30 with border blanking. Facts from
+  Genesis Plus GX source: Word RAM DMA drops the last source word and writes a stale first
+  word (start 2 bytes in, write the first word by hand); register 0xA12006 holds the
+  hblank vector's low word and must be set to 0xFD0C.
+- Portal front end (1.08M) + bitmap fill (0.57M) = about 1.65M cycles, 132ms (about
+  7.5fps), against 3.01M for portal + tiles. The front end is now the largest cost, and
+  clipping is about half of it.
 - Not yet counted: the real surface check per step (guess 40-80 cycles), rays, faces,
   tile writes.
 
