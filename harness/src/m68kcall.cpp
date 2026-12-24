@@ -13,6 +13,8 @@
 //   --wait START:END:N    add N wait cycles to each bus access in [START,END)
 //   --out ADDR:LEN        after each call, print LEN bytes from ADDR in hex
 //   --reset-mem           reload --mem files before every call
+//   --profile             at the end, print to stderr the cycles spent in each
+//                         code region (from one text symbol to the next)
 // prog.sym is `nm` output ("addr type name"); entry is a symbol name or address.
 //
 // Each input line holds up to 8 data-register values and optionally, after a
@@ -34,6 +36,7 @@
 #include <fstream>
 #include <sstream>
 #include <iostream>
+#include <algorithm>
 
 using namespace moira;
 
@@ -83,7 +86,7 @@ int main(int argc, char **argv) {
     std::vector<std::pair<std::string, u32>> mems;
     std::vector<Region> regions;
     std::vector<std::pair<u32, u32>> outs;
-    bool resetMem = false;
+    bool resetMem = false, profile = false;
     std::vector<std::string> pos;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -93,6 +96,7 @@ int main(int argc, char **argv) {
         else if (a == "--wait") { auto v = next(); Region r; if (sscanf(v.c_str(), "%x:%x:%d", &r.start, &r.end, &r.waits) != 3) { fprintf(stderr, "bad --wait\n"); return 2; } regions.push_back(r); }
         else if (a == "--out") { auto v = next(); unsigned ad, ln; if (sscanf(v.c_str(), "%x:%x", &ad, &ln) != 2) { fprintf(stderr, "bad --out\n"); return 2; } outs.push_back({ad, ln}); }
         else if (a == "--reset-mem") resetMem = true;
+        else if (a == "--profile") profile = true;
         else pos.push_back(a);
     }
     if (pos.size() != 3) { fprintf(stderr, "usage: m68kcall [options] prog.bin prog.sym entry < calls.txt\n"); return 2; }
@@ -104,7 +108,16 @@ int main(int argc, char **argv) {
     loadMems();
 
     std::map<std::string, u32> syms;
-    { std::ifstream f(pos[1]); std::string ad, ty, nm; while (f >> ad >> ty >> nm) syms[nm] = num(ad); }
+    std::vector<std::pair<u32, std::string>> regionsByAddr;
+    { std::ifstream f(pos[1]); std::string ad, ty, nm;
+      while (f >> ad >> ty >> nm) { syms[nm] = num(ad); if (ty == "t" || ty == "T") regionsByAddr.push_back({num(ad), nm}); } }
+    std::sort(regionsByAddr.begin(), regionsByAddr.end());
+    std::vector<i64> regionCycles(regionsByAddr.size() + 1, 0);
+    auto regionOf = [&](u32 pc) -> size_t {
+        size_t lo = 0, hi = regionsByAddr.size();
+        while (lo < hi) { size_t mid = (lo + hi) / 2; if (regionsByAddr[mid].first <= pc) lo = mid + 1; else hi = mid; }
+        return lo == 0 ? regionsByAddr.size() : lo - 1;
+    };
     u32 entry;
     if (syms.count(pos[2])) entry = syms[pos[2]];
     else if (isxdigit((unsigned char)pos[2][0])) entry = num(pos[2]);
@@ -149,7 +162,10 @@ int main(int argc, char **argv) {
         m.waitCycles = 0;
         long guard = 0;
         while (m.getPC0() != HALT_ADDR) {
+            u32 pc = m.getPC0();
+            i64 before = m.getClock() + m.waitCycles;
             m.execute();
+            if (profile) regionCycles[regionOf(pc)] += m.getClock() + m.waitCycles - before;
             if (++guard > 50000000) { fprintf(stderr, "routine did not return\n"); return 1; }
         }
         i64 cycles = m.getClock() - c0 + m.waitCycles;
@@ -160,6 +176,11 @@ int main(int argc, char **argv) {
             for (auto &[ad, ln] : outs) { printf(" "); for (u32 k = 0; k < ln; k++) printf("%02x", m.peek8(ad + k)); }
         }
         printf("\n");
+    }
+    if (profile) {
+        for (size_t r = 0; r < regionsByAddr.size(); r++)
+            if (regionCycles[r]) fprintf(stderr, "PROFILE %s %lld\n", regionsByAddr[r].second.c_str(), (long long)regionCycles[r]);
+        if (regionCycles.back()) fprintf(stderr, "PROFILE ? %lld\n", (long long)regionCycles.back());
     }
     return 0;
 }

@@ -51,6 +51,12 @@ surface until it ends, from both corners. If both reach past each other, the nea
 - Camera in 8.8 fixed point, ray directions s1.14: distances are exact and F is an exact
   long from one muls.w. Snapping the camera to 1/256 block moves 1.7-2.7% of slots
   against the JS floats; use one snapped camera everywhere.
+- Whole-frame edge pass with setup shared per corner (harness/kernels/frame.s, every
+  cycle counted, realistic surface test): 1.91M cycles, 153ms a frame (worst 182ms).
+  Slower than per-walk: each corner's setup only serves about 1.5 walks, and most setup
+  cost is loads, stores and bookkeeping rather than MULS. Stepping plus surface tests are
+  only about 8ms. All 655 walks end on just 68 distinct edge lines a frame (about 7 edges
+  a line), so following each edge line once is the restructure that should pay.
 - Not yet counted: the real surface check per step (guess 40-80 cycles), rays, faces,
   tile writes.
 

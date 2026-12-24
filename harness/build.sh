@@ -21,11 +21,14 @@ mkdir -p "$WORK/bin"
 g++ -std=c++20 -O2 -I"$WORK/Moira/Moira" -Wno-unused-parameter \
     "$HERE/src/m68kcall.cpp" "$WORK/moira-build/libmoira.a" -o "$WORK/bin/m68kcall"
 
-for k in "$HERE"/kernels/*.s; do
-    n="$(basename "$k" .s)"
-    m68k-linux-gnu-as -m68000 -o "$HERE/build/$n.o" "$k"
+asm_one() {  # asm_one source name [as flags]
+    local k="$1" n="$2"; shift 2
+    m68k-linux-gnu-as -m68000 "$@" -o "$HERE/build/$n.o" "$k"
     m68k-linux-gnu-ld -T "$HERE/kernels/link.ld" -o "$HERE/build/$n.elf" "$HERE/build/$n.o"
     m68k-linux-gnu-objcopy -O binary "$HERE/build/$n.elf" "$HERE/build/$n.bin"
     m68k-linux-gnu-nm "$HERE/build/$n.elf" > "$HERE/build/$n.sym"
-done
-echo "built $WORK/bin/m68kcall and $(ls "$HERE"/kernels/*.s | wc -l) kernel file(s)"
+}
+asm_one "$HERE/kernels/edge.s" edge
+asm_one "$HERE/kernels/walk.s" walk
+for k in 4 6; do asm_one "$HERE/kernels/frame.s" "frame_k$k" --defsym "K=$k"; done
+echo "built $WORK/bin/m68kcall and the kernels"
