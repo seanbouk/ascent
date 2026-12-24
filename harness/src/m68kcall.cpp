@@ -20,7 +20,8 @@
 // Each input line holds up to 8 data-register values and optionally, after a
 // '|', up to 7 address-register values, all in hex (0x optional). Lines that
 // start with '#' are skipped. A token @ADDR=HEXBYTES anywhere on the line
-// writes those bytes to memory before the call (inputs passed in RAM). For each line the tool sets the registers, calls
+// writes those bytes to memory before the call (inputs passed in RAM), and
+// !SYMBOL calls another entry point. Memory persists from call to call. For each line the tool sets the registers, calls
 // the entry point as if by JSR, runs until it returns, and prints:
 //   cycles waits d0 d1 d2 d3 d4 d5 d6 d7 [| out-bytes]
 // cycles counts from the first instruction of the routine up to and including
@@ -132,11 +133,17 @@ int main(int argc, char **argv) {
     while (std::getline(std::cin, line)) {
         if (line.empty() || line[0] == '#') continue;
         if (resetMem) loadMems();
-        // Tokens of the form @ADDR=HEXBYTES write memory before the call.
+        // Tokens of the form @ADDR=HEXBYTES write memory before the call;
+        // !SYMBOL calls that symbol instead of the default entry point.
         std::string rest;
+        u32 callEntry = entry;
         { std::istringstream ts(line); std::string tok;
           while (ts >> tok) {
-              if (tok[0] == '@') {
+              if (tok[0] == '!') {
+                  auto nm = tok.substr(1);
+                  if (!syms.count(nm)) { fprintf(stderr, "no symbol %s\n", nm.c_str()); return 1; }
+                  callEntry = syms[nm];
+              } else if (tok[0] == '@') {
                   auto eq = tok.find('=');
                   u32 ad = num(tok.substr(1, eq - 1));
                   for (size_t k = eq + 1; k + 1 < tok.size(); k += 2) m.poke8(ad++, (u8)strtoul(tok.substr(k, 2).c_str(), nullptr, 16));
@@ -157,7 +164,7 @@ int main(int argc, char **argv) {
         m.poke32(sp, HALT_ADDR);
         m.setSR(0x2700);
         m.setA(7, sp);
-        m.jump(entry);
+        m.jump(callEntry);
         i64 c0 = m.getClock();
         m.waitCycles = 0;
         long guard = 0;

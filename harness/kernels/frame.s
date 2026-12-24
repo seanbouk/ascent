@@ -164,6 +164,92 @@ edges_frame:                            | region: tables
         dbra    %d5,2b
 
 | ---------------------------------------------------------------------------
+.ifdef TUNED
+        .globl  scan
+scan:                                   | region: scan
+| tuned scan: clear the outputs in one sweep, then walk every side with the
+| corner pointer (a2) and ray-table pointer (a4) in registers cross()
+| keeps; the cache and output pointers are worked out only for edges.
+        movea.l #EH,%a0
+        moveq   #0,%d0
+        move.w  #(0x800/4)-1,%d7        | EH and EV
+1:      move.l  %d0,(%a0)+
+        dbra    %d7,1b
+        clr.w   SDOFF(%a5)
+        clr.w   SDS256(%a5)
+        clr.w   SDW(%a5)
+        move.w  #16,K2CIN(%a5)
+        move.w  #64,K2C(%a5)
+        move.w  #12,DCO(%a5)
+        clr.w   DRO(%a5)
+        move.l  #EH-CIN/16,EDGEP(%a5)   | (output base, less CIN/16)
+        moveq   #16,%d0
+        move.w  %d0,EDGEND(%a5)         | (second corner offset)
+        movea.l #CIN,%a2
+        lea     DROW(%a5),%a0
+        move.l  %a0,DROWP(%a5)
+        move.w  #24,JCNT(%a5)
+2:      lea     DCOL(%a5),%a4
+3:      move.w  (%a2),%d0
+        cmp.w   16(%a2),%d0
+        bne.s   5f
+4:      lea     16(%a2),%a2
+        lea     12(%a4),%a4
+        cmpa.l  #FP+DCOL+36*12,%a4      | row end
+        blt.s   3b
+        lea     16(%a2),%a2             | column 36
+        addi.l  #12,DROWP(%a5)
+        subq.w  #1,JCNT(%a5)
+        bpl.s   2b
+        bra.s   6f
+5:      bsr     sedge
+        bra.s   4b
+| vertical sides
+6:      move.w  #900,SDOFF(%a5)
+        move.w  #12,SDS256(%a5)
+        move.w  #6,SDW(%a5)
+        move.w  #16*37,K2CIN(%a5)
+        move.w  #64*37,K2C(%a5)
+        clr.w   DCO(%a5)
+        move.w  #12,DRO(%a5)
+        move.l  #EV-CIN/16,EDGEP(%a5)
+        movea.l #CIN,%a2
+        lea     DROW(%a5),%a0
+        move.l  %a0,DROWP(%a5)
+        move.w  #23,JCNT(%a5)
+7:      lea     DCOL(%a5),%a4
+8:      move.w  (%a2),%d0
+        cmp.w   16*37(%a2),%d0
+        bne.s   10f
+9:      lea     16(%a2),%a2
+        lea     12(%a4),%a4
+        cmpa.l  #FP+DCOL+37*12,%a4
+        blt.s   8b
+        addi.l  #12,DROWP(%a5)
+        subq.w  #1,JCNT(%a5)
+        bpl.s   7b
+        rts
+10:     bsr     sedge
+        bra.s   9b
+| sedge: run cross() for the side at a2 and store its crossing
+sedge:  move.l  %a2,%d1                | k*16 + CIN
+        move.l  %d1,%d0
+        lsl.l   #2,%d0
+        add.l   #CACHE-4*CIN,%d0
+        movea.l %d0,%a3
+        lsr.l   #4,%d1
+        add.l   EDGEP(%a5),%d1          | (output base - CIN/16)
+        move.l  %d1,-(%sp)
+        bsr     cross
+        movea.l (%sp)+,%a0
+        add.b   %d0,%d0
+        addq.b  #1,%d0
+        move.b  %d0,(%a0)
+        rts
+        .equ    EDGEP,  88
+        .equ    EDGEND, 92
+
+.else
         .globl  scan
 scan:                                   | region: scan
 | horizontal sides: corner (i,j) to (i+1,j), sd = 0
@@ -243,6 +329,7 @@ scan:                                   | region: scan
         bpl.s   5b
         rts
 
+.endif
 | ---------------------------------------------------------------------------
 | cross: one side whose corners disagree. a2 = CIN of corner 1, a3 = its
 | cache, a4 = its DCOL entry. Returns d0 = slot 0..3. Keeps a2-a5.

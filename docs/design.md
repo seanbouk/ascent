@@ -57,6 +57,13 @@ surface until it ends, from both corners. If both reach past each other, the nea
   cost is loads, stores and bookkeeping rather than MULS. Stepping plus surface tests are
   only about 8ms. All 655 walks end on just 68 distinct edge lines a frame (about 7 edges
   a line), so following each edge line once is the restructure that should pay.
+- Whole pipeline measured (harness/kernels/pipe.s, bit-exact against a Python model):
+  visibility (face fills + rays) 1.92M, walk edges 1.93M, line-following edges 3.47M,
+  tile emission 1.06M cycles on the sub CPU (139ms if moved to the main CPU). Best
+  total about 3.85M cycles (308ms, about 3fps) against 1.0M for 12.5fps. Costs are per
+  face (about 13k cycles, 137 faces a frame) and per edge, not per tile, so a smaller
+  view barely helps (28x16 saves 11-20%). Tiles cost about 1,230 cycles each, not 120.
+  Conclusion: the grid-of-small-blocks tile renderer is about 4x too slow as designed.
 - Not yet counted: the real surface check per step (guess 40-80 cycles), rays, faces,
   tile writes.
 

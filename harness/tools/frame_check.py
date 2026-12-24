@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 BUILD = HERE / "build"
 TOOL = os.path.expanduser(os.environ.get("M68KCALL", "~/ascent-harness/bin/m68kcall"))
-KS = [int(k) for k in sys.argv[1:]] or [4, 6]
+KS = [k if not k.isdigit() else int(k) for k in sys.argv[1:]] or [4, 6, "6_tuned"]
 N, CW, CH, FOC = 24, 37, 25, 152
 BIAS = [1, 1, 2, 0, .4, .4]
 SUB_HZ = 12.5e6
@@ -256,10 +256,11 @@ def main():
     (BUILD / "frame_map.bin").write_bytes(mapbin)
     nside = sum(1 for _ in sides())
     for K in KS:
+        Kn = int(str(K)[0])
         tot = dict(model=0, exact=0, js=0, exact_js=0, edges=0)
         prof, cycles, stats = {}, [], dict(walks=0, steps=0, depth=0, corners=0, faces=0)
         for fi, fr in enumerate(data["frames"]):
-            F = Frame(fr, world, K)
+            F = Frame(fr, world, int(str(K)[0]))
             fpb, cinb = BUILD / "frame_fp.bin", BUILD / "frame_cin.bin"
             fpb.write_bytes(F.fp_block()); cinb.write_bytes(F.cin_block())
             p = subprocess.run([TOOL, "--profile", "--mem", f"{BUILD/'frame_map.bin'}@{MAP0:#x}",

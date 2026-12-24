@@ -177,7 +177,9 @@ What this shows:
 loses accuracy mostly where the two walks of a side are averaged. K=6 brings
 that down to 0.24% for about 3% more time.
 
-## The rest of the frame: guesses, not measured
+## The rest of the frame: earlier guesses (now replaced by measurements below)
+
+These guesses came before `pipe.s`. The measured figures in the next section replace them, and they were mostly too low.
 
 The work counts come from the prototype (150 frames of autopilot). The
 per-unit cycle costs are GUESSES based on the instruction costs measured
@@ -191,6 +193,108 @@ division at K=4 about 100.
 | Tile emission (pick tiles, write both planes) | 864 tiles | 150â€“250 a tile: 130kâ€“215k | 10â€“17 |
 | Edges, measured as above | 490 edges | 1.91M | 153 |
 | Edges, following each line once (guess) | 68 lines, 490 edges | ~230kâ€“250k | ~18â€“20 |
+
+## The whole sub-CPU pipeline (`kernels/pipe.s`)
+
+One 68000 program runs the renderer's stages in sequence on a frame, in one
+Moira process, so memory carries over from stage to stage:
+
+1. **`vis_frame`**: the reuse pass (face fills and rays). It's driven by the
+   prototype's own list of the faces it drew and the rays it cast, in order.
+   - **Face fill** is divide-free per corner. Five values per corner (four edge
+     functions and depth) are stepped by adds. Each row's inside corners form
+     one run, so the walk starts where the last row started. Faces with a
+     vertex behind the near plane are clipped, which costs a divide per
+     clipped edge, about 3 faces a frame. Depth is compared by
+     cross-multiplying pl and D_a, with no divide.
+   - **Vertices** are cached per frame, with one divide per screen coordinate.
+   - **Rays** use a divide-free DDA, comparing scaled distances.
+   - **Holes**: corners nothing covered get a ray.
+2. **`lines_frame`**: edges by following lines. Every drawn face side is a
+   boundary unless the neighbouring block side is the same surface. The test
+   is a map read, a neighbour read, and squared distance kept up to date for
+   shading. Each boundary segment's screen box is swept column by column and
+   row by row with adds. Each crossed side is checked against the corners'
+   surfaces and the segment's ends. A final pass combines the two corners'
+   results as `crossAt()` does.
+3. **`tiles_frame`**: tile emission, as the prototype's `tile()`. It writes a
+   plane B solid tile and maybe a plane A edge tile per tile, in VDP format,
+   from a 2048-entry shape table (76 distinct shapes before flips). It can run
+   on either CPU.
+
+The rays are now anchored at the screen centre (D = D00 + i·RX + j·UY, still
+s1.14 and exactly affine), which halved the build-up of rounding.
+
+`tools/pipeline.py` is the same pipeline in Python integers. Every stage's
+68000 output matches it bit for bit, in all 19 frames and all 3 view sizes:
+corner records, face records, edge crossings and nametables. The model in
+turn is compared with the prototype.
+- Corner keys differ in 4.4 of 925 corners a frame.
+- Line edges differ from the JS on 5.5% of edges. 5.4% of that comes from
+  quantising the camera and rays; the line method itself adds 0.1%.
+- The final picture differs from the JS picture in 0.65% of pixels.
+- The walk edges, on the JS corners, differ in 0.39% of pixels.
+
+Run: `python harness/tools/export_full.py` (Windows), then in WSL
+`python3 harness/tools/pipe_check.py --views 32x20,28x16,32x16 --stages vis,lines,tiles --png private/compare`.
+
+### Results: all measured (Moira, no wait states, 19 frames)
+
+Sub CPU at 12.5MHz; tiles also shown at the main CPU's 7.67MHz.
+
+| View (tiles) | Visibility | Line edges | Walk edges | Tiles (sub / main) |
+|---|---|---|---|---|
+| 32x20 (prototype) | 1.92M, 153ms | 3.47M, 278ms | 1.93M, 155ms (tuned scan) | 1.06M: 85ms / 139ms |
+| 28x16 | 1.70M, 136ms | 2.94M, 235ms | ~1.53M, ~122ms (estimate) | 0.85M: 68ms / 111ms |
+| 32x16 | 1.77M, 142ms | 3.10M, 248ms | ~1.66M, ~133ms (estimate) | 0.92M: 74ms / 120ms |
+
+Walk edges at the smaller views are estimates. I scaled the measured 32x20
+figures by the edge and side counts, because `frame.s` only does the full
+grid.
+
+The cheap levers, each measured on its own:
+- **Tuning the walk version's scan and bookkeeping** (registers, not memory):
+  1.964M to 1.931M cycles, about 2.6ms a frame. The scan was never the big
+  cost.
+- **Smaller view**: 28x16 saves 11% of visibility and 20% of tiles and line
+  edges. The per-face work doesn't shrink with the view.
+- **Tile emission on the main CPU**: takes 85ms off the sub CPU, but costs
+  the main CPU 139ms at 7.67MHz. That's more than a 12.5fps frame, before
+  DMA and game logic, and before any word RAM wait states.
+
+### Whole-frame sub-CPU totals
+
+Budgets at PAL: 25fps = 0.50M cycles, 16.7fps = 0.75M, 12.5fps = 1.0M.
+
+| Combination (32x20 unless noted) | Sub cycles | ms | fps | Status |
+|---|---|---|---|---|
+| visibility + walk edges + tiles on sub | 4.91M | 393 | 2.5 | measured |
+| visibility + walk edges; tiles on main | 3.85M | 308 | 3.2 | measured (main CPU: 139ms) |
+| visibility + line edges + tiles on sub | 6.45M | 516 | 1.9 | measured |
+| visibility + line edges; tiles on main | 5.39M | 431 | 2.3 | measured |
+| 28x16: visibility + walk edges; tiles on main | ~3.23M | ~258 | ~3.9 | visibility measured, walks estimated |
+
+None reaches 12.5fps. The best is about 4x too slow.
+
+### What the measurements say
+
+- **Visibility is about 13k cycles per drawn face**, and the prototype draws
+  137 faces a frame. Vertex handling, row bookkeeping and the surface record
+  take most of it. Corners themselves are cheap (about 90 cycles to test,
+  about 120 to write).
+- **Line-following doesn't pay off on this data.** Boundary segments are
+  unit-length, about 310 a frame, and each crosses about 5 tile sides. So
+  segment setup and sweeps cost more than the shared work saves. Walks are
+  about 1.8x cheaper.
+- **Tiles cost about 1230 cycles a tile**, against the design's guess of 120.
+  Edge tiles are about 690. Tiles with three or four crossings are about 3600
+  because of the split search.
+- **Cutting the number of faces matters more than any per-corner trick.**
+  Merging same-surface neighbours into rectangles would help, as would
+  forgetting faces sooner. That's a guess, not measured.
+- **The code is a careful first pass.** Clear waste is removed, but it isn't
+  tuned to the last cycle. I'd guess deeper tuning might find 1.5–2x, which
+  isn't 4x.
 
 ## Caveats
 

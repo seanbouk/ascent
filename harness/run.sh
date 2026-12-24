@@ -4,12 +4,14 @@
 #   python harness/tools/export_vectors.py
 #   python harness/tools/export_walks.py
 #   python harness/tools/export_frames.py
+#   python harness/tools/export_full.py
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 bash "$HERE/build.sh"
-for f in edge_vectors.csv walks.json frames.json; do
+for f in edge_vectors.csv walks.json frames.json full.json; do
     [ -f "$HERE/build/$f" ] || { echo "missing harness/build/$f: run the export scripts first"; exit 1; }
 done
 echo; echo "== edge slot kernels =="; python3 "$HERE/tools/edge_check.py" "$@"
 echo; echo "== extent() walks ==";   python3 "$HERE/tools/walk_check.py" "$@"
 echo; echo "== whole-frame edge pass =="; python3 "$HERE/tools/frame_check.py"
+echo; echo "== whole pipeline (vis, line edges, tiles) =="; python3 "$HERE/tools/pipe_check.py" --views 32x20,28x16,32x16 --stages vis,lines,tiles --png "$HERE/../private/compare"
