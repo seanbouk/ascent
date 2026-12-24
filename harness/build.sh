@@ -31,6 +31,7 @@ asm_one() {  # asm_one source name [as flags]
 asm_one "$HERE/kernels/edge.s" edge
 asm_one "$HERE/kernels/walk.s" walk
 asm_one "$HERE/kernels/pipe.s" pipe
+asm_one "$HERE/kernels/portal.s" portal
 for k in 4 6; do asm_one "$HERE/kernels/frame.s" "frame_k$k" --defsym "K=$k"; done
 asm_one "$HERE/kernels/frame.s" frame_k6_tuned --defsym K=6 --defsym TUNED=1
 echo "built $WORK/bin/m68kcall and the kernels"

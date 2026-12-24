@@ -64,6 +64,12 @@ surface until it ends, from both corners. If both reach past each other, the nea
   face (about 13k cycles, 137 faces a frame) and per edge, not per tile, so a smaller
   view barely helps (28x16 saves 11-20%). Tiles cost about 1,230 cycles each, not 120.
   Conclusion: the grid-of-small-blocks tile renderer is about 4x too slow as designed.
+- Portal world (20 convex boxes, 31 portals, walls split into quads of up to 4x4,
+  decor and stripes dropped; harness/kernels/portal.s, bit-exact against the model):
+  front end 1.08M (about 38 polygons, about 120 projections at about 930 cycles, clipping
+  about 0.5M), polygons to tile corners and sides 1.09M, tiles 0.83M. Total 3.01M
+  (241ms, about 4fps), or 2.17M with tiles on the main CPU. About 40% cheaper than the
+  block grid, still about 3x over budget for 12.5fps.
 - Not yet counted: the real surface check per step (guess 40-80 cycles), rays, faces,
   tile writes.
 

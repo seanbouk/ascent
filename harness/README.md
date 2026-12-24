@@ -296,6 +296,85 @@ None reaches 12.5fps. The best is about 4x too slow.
   tuned to the last cycle. I'd guess deeper tuning might find 1.5–2x, which
   isn't 4x.
 
+## Portal world (`kernels/portal.s`)
+
+This experiment changes the world representation. The prototype's carved
+rooms and corridors are rebuilt as 20 axis-aligned convex boxes joined by 31
+rectangular portals, with the decor blocks dropped. Walls are split into
+quads of at most 4x4 units, so distance shading still bands. That gives 233
+wall quads and 297 vertices. The prototype's colour-3 stripes are also left
+out: they are colouring, not space, and would cut every wall into 1-unit
+strips (463 quads). Free-standing boxes are not in this level yet.
+
+Data, shared with the bitmap back end:
+- **`harness/data/portal_level.json`**, written by `tools/portal_level.py`:
+  - `boxes`: `[x0,y0,z0,x1,y1,z1)` in cells;
+  - `vertices`: integer grid points;
+  - `quads`: box, kind (`wall` or `portal`), axis, plane, normal (+1/-1,
+    pointing into the box), rect, and four vertex indices, clockwise on
+    screen as seen from inside the box. Walls have a colour; portals have
+    `to`, the box beyond;
+  - `cameras`: the prototype's autopilot camera for each of the 19 exported
+    frames, the same frames as before.
+
+  The file's `notes` field repeats this format.
+- **`harness/data/portal_frames.json`**, written by `tools/portal_run.py`:
+  per frame, the front end's polygons, front to back. Each has its vertices
+  (clockwise, in 1/16 pixel of the 288x192 render space, where corner (i,j)
+  of the tile grid is at (128i,128j)), colour, shade, surface id and quad.
+  - Polygons are clipped to the portal windows they are seen through, but
+    not to the screen. Root-level polygons can extend past the screen, up to
+    a 4z guard band, so coordinates stay within about -7400..12000. Polygons
+    wholly off screen are dropped.
+
+Stages, each checked bit for bit against `tools/portal.py` in all 19 frames:
+1. **Front end** (`fe_frame`): portal traversal from the camera's box.
+   - Vertices are transformed once a frame (table adds) and projected with
+     one reciprocal: normalise z, one DIVU, then MULUs and shifts.
+   - Polygons are clipped in camera space against the near plane and the 4z
+     guard band, but only the planes some vertex is outside. In screen space
+     they are clipped to the convex portal window, with the exact polygon
+     (Sutherland–Hodgman), not a bounding rectangle.
+   - Walls are emitted front to back with shade and id.
+2. **Back end** (`be_frame`): each corner is owned by the first (nearest)
+   polygon that covers it. Each polygon edge is stepped across the corner
+   rows and columns with an exact integer DDA: one divide to start, one for
+   the step, then adds. Each side's crossing comes from the edge of the
+   nearer owner.
+3. **Tiles** (`t2_frame`): which corners show the nearest polygon indexes a
+   16-entry table that gives the split, replacing the old split search.
+
+Accuracy: 0.4% of view corners are owned by a different wall than a float ray
+cast into the same box world hits. Against the prototype's picture, about
+35% of pixels differ, because the world itself is different (no decor, no
+stripes, shading per quad).
+
+Results, measured (Moira, no wait states, 19 frames, 32x20):
+
+| Stage | Cycles a frame | ms at 12.5MHz |
+|---|---|---|
+| Front end (37.7 polygons a frame) | 1.08M | 86 |
+| Back end | 1.09M | 88 |
+| Tiles | 0.83M | 67 (109 on the main CPU) |
+| **Total, sub CPU** | **3.01M** | **241, 4.2fps** |
+| Tiles moved to the main CPU | 2.17M | 174, 5.7fps |
+
+Compare the old pipeline: 4.91M (393ms, 2.5fps), or 3.85M with tiles on the
+main CPU.
+
+Where the portal frame still goes (profile):
+- Clipping in the front end: about 0.5M.
+- Projection: about 930 cycles each, about 120 a frame including clip points.
+- Back end per-row and per-column overhead, and the side pass: about 170k.
+- The tile code, which is still untuned.
+
+A guess, not measured: tuning might bring the portal pipeline to about 1.5M
+cycles (8fps). That still misses 12.5fps.
+
+Run: `python harness/tools/portal_level.py` and `python harness/tools/portal_run.py`
+(Windows or WSL), then in WSL `python3 harness/tools/portal_check.py --png x`
+and `python3 harness/tools/portal_pics.py`.
+
 ## Caveats
 
 - Zero wait states is assumed.
