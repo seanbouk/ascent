@@ -14,6 +14,9 @@ Everything builds in WSL (Ubuntu-24.04, user `dev`). Run the scripts from Git Ba
   default; `REGION=US VIDEO=NTSC` for the US build). Copy both files to the MegaSD.
 
 ## Testing
+- Day to day: double-click `run.bat` (or `run.bat nobuild`). It builds in WSL and opens
+  the disc in RetroArch (`C:\RetroArch-Win64`, Genesis Plus GX core from the libretro
+  buildbot) with `bios/` as the system folder. It keeps running when unfocused.
 - `tools/shoot.sh [frames]` boots the ISO headless in a Genesis Plus GX libretro core
   (built from source in `~/src/Genesis-Plus-GX`) via `tools/emu/retro_run.py` and saves
   `private/shots/last.png`. `retro_run.py` can also press buttons on given frames.
