@@ -1,0 +1,12 @@
+# never commit console BIOS files
+bios/
+*[Bb][Ii][Oo][Ss]*.bin
+*[Bb][Ii][Oo][Ss]*.BIN
+# build output
+build/
+*.iso
+*.o
+*.elf
+__pycache__/
+# Sean's reference files and previews
+private/

@@ -1,0 +1,71 @@
+# Design notes
+
+## Picture
+- View 32x20 tiles (256x160). "Scroll between updates" renders 36x24 and slides the
+  planes during turns, clamped to 16 pixels.
+- Surfaces are sampled at tile CORNERS. If a tile's corners agree it is one solid tile.
+- If they differ, plane B holds the far colour as a solid tile and plane A holds the near
+  colour as an edge tile with transparency. Any near colour can sit over any far colour.
+- Edges enter and leave a tile at 1, 3, 5 or 7 pixels along a side: 192 shapes, 52 after
+  flips. With 8 shades: 416 edge tiles, 224 seam-line tiles, 8 solid = about 650 (21KB).
+  Around 570-600 were seen in use.
+- A tile shows two surfaces at most. With three or more, keep the split that loses the
+  least colour.
+- Palettes: three wall colours of 8 shades, one for robots and HUD.
+- Shade is set per block face from distance and direction, never per tile, so shade steps
+  land on block edges instead of making tile-shaped stairs.
+
+## Finding surfaces (face reuse)
+- Keep a list of visible block faces (about 110). Redraw each exactly every update.
+- Cast rays only at corners no known face covers, plus a rotating 1-in-16 spot check.
+  If a check finds the wrong face, check its neighbours too.
+- On finding a block, also learn its other exposed faces that point at the camera.
+- Forget faces unseen for more than 4 updates.
+- Doors or destructible walls must update this list when they change.
+
+## Finding edges (arithmetic)
+Every edge is where two grid planes meet, so it is a straight line on screen. For planes
+axis a at c and axis b at e, with ray direction d and camera p:
+
+    F = d_b * (c - p_a) - d_a * (e - p_b)
+
+F changes linearly along a tile side, so crossing = F1 / (F1 - F2). Walk along the
+surface until it ends, from both corners. If both reach past each other, the nearer wins.
+
+## Measurements from the prototype (autopilot, 12 updates a second)
+| Method | Rays | Edge sums | Faces | Wrong corners |
+|---|---|---|---|---|
+| Cast, skipping flat areas | 718 | 642 | 0 | 0.225% |
+| Face reuse, 1 in 16 checked | 62 | 633 | 108 | 0.026% |
+
+## Speed ESTIMATES
+Assumed cycles: 350 a ray, 70 a grid step, 350 an edge sum, 700 a face, 100 a culled
+face, 40 per corner a face covers, 120 a tile. All guesses.
+- Mega Drive at 7.67MHz: about 15fps, or 19 without the scroll border, before game logic.
+- Whole renderer on the CD's 12.5MHz 68000: about 25fps.
+- Main CPU building the tilemaps as well: about 32ms on the CD side, so 30fps is borderline.
+
+## Tried or rejected
+- Jumping rays by stored wall distance: steps fell from 7.3 to 3.9, but each jump needs
+  multiplies, so probably slower on a 68000.
+- Tweening depths between frames: rejected, walls would bend and snap back.
+- Shadow mode for extra dark bands: 8 to 10 usable bands, but it covers whole tiles on
+  both planes and leaves blocky patches. Better kept for lighting effects. It needs both
+  planes low priority; a blank high-priority tile cancels it.
+- For smoother bands, 12 shades would be about 970 tiles (30KB).
+
+## Mega CD notes (from general knowledge; confirm in the hardware docs)
+- The sub CPU cannot reach the VDP or main RAM. Results pass through 256KB word RAM.
+- Two tilemaps are about 3.5KB a frame; vblank fits roughly 6KB, so allow two or three
+  large scaled robots updating at once.
+- Prescaled sprites cannot roll with the camera. The CD chip can rotate them.
+- Load the level into program RAM up front so CD music can keep playing.
+
+## Browser testing
+EmulatorJS supports Mega CD with its genesis_plus_gx core and needs a BIOS for the disc's
+region (emulatorjs.org/docs/systems/sega-cd). Untested for this project. Let the user pick
+a BIOS file locally; do not bundle one.
+
+## Map rules that help
+Strict 3D grid, solid border, short sightlines, bigger blocks, long flat single-colour
+walls, few lone blocks.
