@@ -10,8 +10,12 @@ Read docs/design.md before changing the renderer. Sean prefers plain, direct pro
 - prototype/index.html is a working JS prototype and the reference for behaviour.
   Open it in a browser. It has switches for each technique.
 - tools/measure_reuse.py measures work per frame and checks results against true rays.
-- No 68000 code exists yet. Every fps figure so far is an ESTIMATE from guessed cycle
-  costs, not a measurement. Do not quote them as measured.
+- disc/ is the Mega CD program (Megadev, assembly). It currently boots, runs both CPUs
+  and passes a sub-CPU-drawn tilemap through 2M Word RAM once per vblank. Checked in
+  headless Genesis Plus GX and EmulatorJS; not yet on the MegaSD.
+- Build and test instructions: docs/dev-setup.md.
+- Every fps figure in docs/design.md is an ESTIMATE from guessed cycle costs, not a
+  measurement. Do not quote them as measured.
 
 ## Plan, riskiest first
 1. A disc that boots, runs code on both CPUs and shows a test pattern. Check it in the

@@ -10,3 +10,4 @@ build/
 __pycache__/
 # Sean's reference files and previews
 private/
+disc_root/

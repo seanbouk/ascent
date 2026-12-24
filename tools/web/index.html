@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Ascent in EmulatorJS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#111;color:#ddd;font:15px system-ui,sans-serif}#game{width:100vw;height:100vh;max-width:960px;max-height:720px;margin:auto}</style>
+</head><body>
+<!-- Local test page. Serve the repo root (python tools/web/serve.py) and open
+     http://localhost:8642/tools/web/ . Loads build/ascent.iso and Sean's BIOS from bios/.
+     Never publish this page with a BIOS: bios/ is git-ignored and must stay local. -->
+<div id="game"></div>
+<script>
+const q = new URLSearchParams(location.search);
+EJS_player = '#game';
+EJS_core = 'segaCD';
+EJS_gameName = 'ascent';
+EJS_gameUrl = q.get('iso') || '../../build/ascent.iso';
+EJS_biosUrl = q.get('bios') || '../../bios/bios_CD_E.bin';
+EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+EJS_startOnLoaded = true;
+EJS_threads = false;
+</script>
+<script src="https://cdn.emulatorjs.org/stable/data/loader.js"></script>
+</body></html>
