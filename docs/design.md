@@ -91,6 +91,16 @@ surface until it ends, from both corners. If both reach past each other, the nea
   216-pixel-wide image fits one DMA period with border blanking and would allow 50/s.
   Estimated ceiling for this approach: about 15fps. Fewer, larger wall quads is the main
   remaining lever (a content decision).
+- Texture mapping with the CD graphics ASIC (disc_tests/flight_tex, fly_tex.bat): works.
+  Each wall's texture sits in a stamp map with transparent surround and repeat off; walls
+  are drawn front to back in underwrite mode, so portal windows need only a bounding
+  rectangle. ASIC lines are affine, so a whole wall as one job bends the texture and opens
+  holes; walls are drawn as 16-pixel vertical strips with exact values at strip edges.
+  ASIC needs 2M Word RAM: the main CPU copies the image to work RAM and hands Word RAM
+  back. Emulator speed: median 3.6 images/s (mean 288ms: movement 32, front end 88, trace
+  building 154, ASIC wait 1). ASIC time about 35ms by Genesis Plus GX's model, which
+  ignores contention with sub CPU Word RAM access (could be up to 2x on hardware).
+  Built on the pre-speed-pass common code; estimated ceiling 8-12 images/s with assembly.
 - Not yet counted: the real surface check per step (guess 40-80 cycles), rays, faces,
   tile writes.
 

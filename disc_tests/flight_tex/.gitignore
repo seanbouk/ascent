@@ -1,0 +1,5 @@
+build/
+disc_root/
+*.iso
+res/
+out/
