@@ -7,6 +7,9 @@ for quick testing.
 Read docs/design.md before changing the renderer. Sean prefers plain, direct prose.
 
 ## State
+- SPIKE CLOSED (2026-12-25). Conclusions in docs/findings.md. A Descent-speed game
+  is not viable on Mega CD; the textured portal engine (disc_tests/flight_tex) suits a
+  slower game. The rest of this file is the history of how we got there.
 - prototype/index.html is a working JS prototype and the reference for behaviour.
   Open it in a browser. It has switches for each technique.
 - tools/measure_reuse.py measures work per frame and checks results against true rays.

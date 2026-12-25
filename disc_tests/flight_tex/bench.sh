@@ -33,12 +33,14 @@ open(sys.argv[2], 'w').write('        .text\n' + s[a:b])
 EOP
 $CC -x assembler-with-cpp -c "$B/entry.s" -o "$B/entry.o"
 $CC -x assembler-with-cpp -c "$B/emit.s" -o "$B/emit.o"
+m68k-linux-gnu-as -m68000 -o "$B/pts.o" "$HERE/pts.s"
+m68k-linux-gnu-as -m68000 -o "$B/vtx.o" "$HERE/vtx.s"
 cat > "$B/bench.ld" <<'EOL'
 OUTPUT_FORMAT("elf32-m68k")
 ENTRY(_entry)
 SECTIONS { . = 0x1000; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) } .bss : { *(.bss*) *(COMMON) } }
 EOL
-m68k-linux-gnu-ld -T "$B/bench.ld" -o "$B/bench.elf" "$B/entry.o" "$B/tex.o" "$B/emit.o" "$B/data.o" 2>/dev/null
+m68k-linux-gnu-ld -T "$B/bench.ld" -o "$B/bench.elf" "$B/entry.o" "$B/tex.o" "$B/emit.o" "$B/pts.o" "$B/vtx.o" "$B/data.o" 2>/dev/null
 m68k-linux-gnu-objcopy -O binary "$B/bench.elf" "$B/bench.bin"
 m68k-linux-gnu-nm -n "$B/bench.elf" > "$B/bench.sym"
 : > "$B/calls.txt"
@@ -53,7 +55,7 @@ rows = []
 for line in open(sys.argv[1]):
     m = re.match(r'PROFILE\s+(\S+)\s+(\d+)', line)
     if m: rows.append((m.group(1), int(m.group(2))))
-skip = {'step', 'clear_at', 'box_at', 'in_box', 'rot', 'normalise', 'orthonormalise', 'isqrt32', 'dot14', 'clamp', '_entry', 'bench'}
+skip = {'move', 'step', 'clear_at', 'box_at', 'in_box', 'rot', 'normalise', 'orthonormalise', 'isqrt32', 'dot14', 'clamp', '_entry', 'bench'}
 calls = 10
 keep = [(n, c) for n, c in rows if n.split('.')[0] not in skip]
 tot = sum(c for _, c in keep)
