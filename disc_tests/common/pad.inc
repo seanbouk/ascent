@@ -29,9 +29,9 @@
   move.w   vblank_count, GA_REG_COMCMD2
   move.w   start_count, GA_REG_COMCMD3
   /* sub CPU readouts to work RAM 0xFFF0A0 for headless sampling: image, total ms, front end
-     ms, autopilot, movement ms, box, vblanks per loop */
+     ms, autopilot, movement ms, box, vblanks per loop, bank-swap wait ms */
   move.l   GA_REG_COMSTAT0, 0xFFF0A0
   move.l   GA_REG_COMSTAT2, 0xFFF0A4
   move.l   GA_REG_COMSTAT4, 0xFFF0A8
-  move.w   GA_REG_COMSTAT6, 0xFFF0AC
+  move.l   GA_REG_COMSTAT6, 0xFFF0AC
   movem.l  (sp)+, d0-d1/a0

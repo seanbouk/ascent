@@ -63,7 +63,9 @@ ticks:
         rts
         .endm
 
+#if defined(TILES) || defined(OLDFE)
         KCALL   call_fe, fe_frame
+#endif
 #ifdef TILES
         KCALL   call_be, be_frame
         KCALL   call_t2, t2_frame

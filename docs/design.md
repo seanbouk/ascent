@@ -83,6 +83,14 @@ surface until it ends, from both corners. If both reach past each other, the nea
 - Portal front end (1.08M) + bitmap fill (0.57M) = about 1.65M cycles, 132ms (about
   7.5fps), against 3.01M for portal + tiles. The front end is now the largest cost, and
   clipping is about half of it.
+- Bitmap flight disc speed pass (emulator, PAL, autopilot lap): 6.5 -> 9.4 images/s
+  average, median image 148 -> 105ms. Movement 18.3 -> 1.2ms; front end 83 -> 65ms (C plus
+  assembly hot paths; exact portal-window clipping beat painter's order without clipping,
+  90ms, and bounding-rectangle clipping, 119ms); fill unchanged at about 45ms (a row-span
+  fill was slower, 60ms). The 25/s transfer cap binds once rendering is under 40ms; a
+  216-pixel-wide image fits one DMA period with border blanking and would allow 50/s.
+  Estimated ceiling for this approach: about 15fps. Fewer, larger wall quads is the main
+  remaining lever (a content decision).
 - Not yet counted: the real surface check per step (guess 40-80 cycles), rays, faces,
   tile writes.
 

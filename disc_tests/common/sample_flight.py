@@ -20,11 +20,16 @@ subprocess.run(args, check=True, capture_output=True)
 seen = {}
 for f in range(start, end + 1, step):
     d = (tmp / f'{f}.ram').read_bytes()
-    w = [int.from_bytes(d[0xF0A0 + 2 * k:0xF0A2 + 2 * k][::-1], 'big') for k in range(7)]
+    w = [int.from_bytes(d[0xF0A0 + 2 * k:0xF0A2 + 2 * k][::-1], 'big') for k in range(8)]
     seen.setdefault(w[0], w)
 imgs = sorted(seen)
 tot = [seen[i][1] for i in imgs]; fe = [seen[i][2] for i in imgs]; mv = [seen[i][4] for i in imgs]
 q = lambda v, p: sorted(v)[int(p * (len(v) - 1))]
 print(f'{kind}: {len(imgs)} images sampled, {(imgs[-1] - imgs[0]) * 50 / (end - start):.1f} images/s over frames {start}-{end}')
-for name, v in (('sub CPU total ms', tot), ('front end ms', fe), ('movement ms', mv)):
-    print(f'  {name:<17} mean {sum(v) / len(v):6.1f}  median {q(v, .5):4d}  90% {q(v, .9):4d}  max {max(v):4d}  min {min(v):4d}')
+vbl = [max(1, seen[i][6]) for i in imgs]          # vblanks per sub CPU loop = this image's period
+fps = [50 / v for v in vbl]
+print(f'  images/s (50 / vblanks per image): mean {sum(fps) / len(fps):5.1f}  median {q(fps, .5):5.1f}  '
+      f'worst 10% {q(fps, .1):5.1f}  worst {min(fps):5.1f}  best {max(fps):5.1f}')
+wt = [seen[i][7] for i in imgs]
+for name, v in (('sub CPU total ms', tot), ('front end ms', fe), ('movement ms', mv), ('rest (fill etc) ms', [a - b - c for a, b, c in zip(tot, fe, mv)]), ('bank-swap wait ms', wt)):
+    print(f'  {name:<18} mean {sum(v) / len(v):6.1f}  median {q(v, .5):4d}  90% {q(v, .9):4d}  max {max(v):4d}  min {min(v):4d}')

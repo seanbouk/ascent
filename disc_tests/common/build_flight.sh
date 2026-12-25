@@ -29,14 +29,22 @@ EOF
 
 DEF=-DBITMAP; [ "$KIND" = tiles ] && DEF=-DTILES
 CC="m68k-linux-gnu-gcc -m68000 -O2 -fomit-frame-pointer -ffreestanding -fno-builtin -nostdlib $DEF -I$COMMON/build"
-$CC -Wall -c "$COMMON/flight.c" -o "$B/flight.o"
-$CC -x assembler-with-cpp -Wa,--register-prefix-optional -Wa,-I"$COMMON/build" -c "$COMMON/crt.s" -o "$B/crt.o"
+# optional: WCLIP=0|1|2 (front end window clip: exact, rectangle, none), OLDFE=1 (harness front end)
+EXTRA="-DWCLIP=${WCLIP:-0}"; [ -n "${OLDFE:-}" ] && EXTRA="$EXTRA -DOLDFE"
+$CC $EXTRA -Wall -c "$COMMON/flight.c" -o "$B/flight.o"
+$CC $EXTRA -Wall -c "$COMMON/fe.c" -o "$B/fe.o"
+m68k-linux-gnu-as -m68000 --register-prefix-optional -o "$B/clipw.o" "$COMMON/clipw.s"
+m68k-linux-gnu-as -m68000 --register-prefix-optional -o "$B/vtxa.o" "$COMMON/vtxa.s"
+m68k-linux-gnu-as -m68000 --register-prefix-optional -o "$B/frusta.o" "$COMMON/frusta.s"
+$CC $EXTRA -x assembler-with-cpp -Wa,--register-prefix-optional -Wa,-I"$COMMON/build" -c "$COMMON/crt.s" -o "$B/crt.o"
 $CC -x assembler-with-cpp -Wa,-I"$COMMON/build" -c "$COMMON/data.s" -o "$B/data.o"
 m68k-linux-gnu-as -m68000 -o "$B/portal.o" "$B/portal_fl.s"
-OBJS="$B/crt.o $B/flight.o $B/data.o $B/portal.o"
+OBJS="$B/crt.o $B/flight.o $B/data.o"
+# the harness portal kernels: the tiles disc, or the bitmap disc built with OLDFE=1; else fe.c
+if [ "$KIND" = tiles ] || [ -n "${OLDFE:-}" ]; then OBJS="$OBJS $B/portal.o"; else OBJS="$OBJS $B/fe.o $B/clipw.o $B/vtxa.o $B/frusta.o"; fi
 if [ "$KIND" = bitmap ]; then
   m68k-linux-gnu-as -m68000 --register-prefix-optional --defsym COVER=0 --defsym TUNED=1 \
-      --defsym BITMAP=0x0C0000 --defsym POLYS=0x30000 -o "$B/fill.o" "$ROOT/harness/bitmap/kernels/fill.s"
+      --defsym BITMAP=0x0C0000 --defsym POLYS=0x30000 -o "$B/fill.o" "$COMMON/fill_bm.s"
   OBJS="$OBJS $B/fill.o"
 fi
 m68k-linux-gnu-ld -T "$COMMON/spx.ld" -o "$B/spx.elf" $OBJS

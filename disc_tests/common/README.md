@@ -51,3 +51,29 @@ Autopilot lap, frames 1300-4300, per image:
 Against the Python models at the same camera: tiles 0.00% of pixels differ (6 frames);
 bitmap 0.53-0.60% (6 autopilot + 4 manual frames), which is the integer screen clip differing
 from the model's float clip and the model's hairline cracks.
+
+## Speed work on the bitmap disc (same lap, frames 1300-4300; emulator timing)
+
+| Change | Images/s overall | per image: median / worst 10% / worst | Sub CPU ms mean / median / 90% / max |
+|---|---|---|---|
+| Spike as first built | 6.5 | 6.2 / 4.5 / 3.3 | 156 / 148 / 226 / 295 |
+| Movement once per image, cached box (18.3 -> 1.2ms) | 7.9 | 8.3 / 5.0 / 3.6 | 132 / 122 / 198 / 271 |
+| Front end in C (`fe.c`), writes the filler list directly | 8.6 | 8.3 / 5.6 / 4.5 | 120 / 113 / 178 / 219 |
+| Window clip, vertex/projection, camera-space clip in asm; 1px crack fix; window fix | 9.4 | 10.0 / 6.2 / 5.0 | 111 / 105 / 165 / 198 |
+
+Now: front end 65ms mean, fill 45ms, movement 1.2ms, waiting for the main CPU 0.2ms.
+
+- `fe.c` (+ `clipw.s`, `vtxa.s`, `frusta.s`): the portal front end for the bitmap disc. Exact
+  window clipping (polygons tile the screen). `WCLIP=1` (window's bounding rectangle) and
+  `WCLIP=2` (no window clip, painter's order) both rendered these frames correctly but were
+  slower (119 and 90ms against 86ms in the harness), so exact stays. `OLDFE=1` builds the
+  harness's `portal.s` front end instead.
+- `fe_check.sh` runs `fe.c` on the harness's Moira core for the 19 exported cameras and compares
+  its picture with the Python model (0.03% of pixels differ, worst frame 0.10%), with a profile.
+- `fill_bm.s`: `harness/bitmap/kernels/fill.s` with spans one pixel wider on the right, which
+  closes the hairline cracks between neighbours (boundaries move by up to a pixel).
+- `fill2.s`: a row-span filler (left edges only, sorted per row; crack-free by construction).
+  Correct, but 60ms against the two-edge filler's 46ms, because of the per-row sort and the
+  per-span cost on the 68000; not used.
+- Window vertices closer than 1/8 px are merged (`window_make`): an almost zero-length window
+  edge has no reliable direction and was cutting away whole boxes.

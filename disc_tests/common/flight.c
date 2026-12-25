@@ -14,12 +14,7 @@
 */
 #include "gen.h"
 
-typedef signed char s8;
-typedef unsigned char u8;
-typedef signed short s16;
-typedef unsigned short u16;
-typedef signed long s32;
-typedef unsigned long u32;
+#include "fe.h"
 
 #define R8(a)  (*(volatile u8 *)(a))
 #define R16(a) (*(volatile u16 *)(a))
@@ -62,21 +57,6 @@ void call_fill(void);
 void call_fe(void);
 u32 ticks(void);
 
-static inline s32 mul16(s16 a, s16 b) {
-  s32 r = a;
-  __asm__("muls.w %1,%0" : "+d"(r) : "dmi"(b));
-  return r;
-}
-static inline u32 mulu16(u16 a, u16 b) {
-  u32 r = a;
-  __asm__("mulu.w %1,%0" : "+d"(r) : "dmi"(b));
-  return r;
-}
-static inline s16 divs(s32 a, s16 b) {
-  s32 r = a;
-  __asm__("divs.w %1,%0" : "+d"(r) : "dmi"(b));
-  return (s16)r;
-}
 void *memcpy(void *d, const void *s, unsigned long n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; return d; }
 void *memset(void *d, int c, unsigned long n) { u8 *a = d; while (n--) *a++ = (u8)c; return d; }
 
@@ -118,22 +98,33 @@ static void rot(s16 *a, s16 *b, s16 t) {
   }
 }
 
-/* is point p (8.8) inside the union of boxes? returns the box or -1 */
-static s16 box_at(const s16 *p) {
+/* is point p (8.8) inside the union of boxes? returns the box or -1 (tries box `hint` first) */
+static s16 box_at_hint(const s16 *p, s16 hint) {
   const s16 *b = (const s16 *)lvl_boxes;
+  if (hint >= 0) {
+    const s16 *h = b + (hint << 3);
+    if (p[0] >= h[0] && p[0] < h[3] && p[1] >= h[1] && p[1] < h[4] && p[2] >= h[2] && p[2] < h[5]) return hint;
+  }
   for (s16 k = 0; k < NBOX; k++, b += 8)
     if (p[0] >= b[0] && p[0] < b[3] && p[1] >= b[1] && p[1] < b[4] && p[2] >= b[2] && p[2] < b[5]) return k;
   return -1;
 }
+static s16 box_at(const s16 *p) { return box_at_hint(p, -1); }
 
 #define MARGIN 77   /* 0.3 units */
+/* is the cube of half-size MARGIN around p inside open space? */
 static int clear_at(const s16 *p) {
-  s16 q[3];
+  if (cur_box >= 0) {                                 /* usual case: well inside the current box */
+    const s16 *h = (const s16 *)lvl_boxes + (cur_box << 3);
+    if (p[0] - MARGIN >= h[0] && p[0] + MARGIN < h[3] && p[1] - MARGIN >= h[1] && p[1] + MARGIN < h[4] &&
+        p[2] - MARGIN >= h[2] && p[2] + MARGIN < h[5]) return 1;
+  }
+  s16 q[3], hint = cur_box;
   for (int k = 0; k < 8; k++) {
     q[0] = p[0] + ((k & 1) ? MARGIN : -MARGIN);
     q[1] = p[1] + ((k & 2) ? MARGIN : -MARGIN);
     q[2] = p[2] + ((k & 4) ? MARGIN : -MARGIN);
-    if (box_at(q) < 0) return 0;
+    if ((hint = box_at_hint(q, hint)) < 0) return 0;
   }
   return 1;
 }
@@ -153,8 +144,9 @@ static s16 clamp(s16 v, s16 lo, s16 hi) { return v < lo ? lo : v > hi ? hi : v; 
 #define TURN   491      /* 0.03 rad a vblank (1.5 rad/s at 50Hz), s1.14 */
 #define SPEED  16       /* 8.8 units a vblank: 3.2 units/s */
 
-/* one vblank of movement */
-static void step(u16 pad) {
+/* k vblanks of movement: the wanted spin and velocity are worked out once, smoothed over the
+   k vblanks with adds, then applied as one rotation per axis and one collision-checked move */
+static void move(u16 pad, u16 k) {
   s16 tn[3] = {0, 0, 0};          /* wanted spin, s1.14 of TURN */
   s16 mv[3] = {0, 0, 0};          /* wanted velocity, world, 8.8 a vblank << 4 */
   if (autopilot) {
@@ -163,18 +155,20 @@ static void step(u16 pad) {
     u16 len = isqrt32((u32)(mul16(d[0], d[0]) + mul16(d[1], d[1]) + mul16(d[2], d[2])));
     if (len < 256) {
       if (++wp >= NPATH) wp = 0;
-      return;
+      len = 0;
     }
-    s16 dn[3];
-    for (int i = 0; i < 3; i++) dn[i] = divs((s32)d[i] << 14, (s16)len);
-    s16 x = dot14(dn, R), y = dot14(dn, U), z = dot14(dn, F);
-    /* turn rate ~ 1.6 x the sideways component, full rate when behind */
-    s16 tx = clamp((s16)((mul16(x, 26214) >> 14)), -16384, 16384);
-    s16 ty = clamp((s16)((mul16(y, 26214) >> 14)), -16384, 16384);
-    if (z < 0) tx = x < 0 ? -16384 : 16384;
-    tn[0] = tx; tn[1] = ty;
-    s16 sp = z > 13107 ? SPEED * 16 : SPEED * 16 * 35 / 100;
-    for (int i = 0; i < 3; i++) mv[i] = (s16)(mul16(dn[i], sp) >> 14);
+    if (len) {
+      s16 dn[3];
+      for (int i = 0; i < 3; i++) dn[i] = divs((s32)d[i] << 14, (s16)len);
+      s16 x = dot14(dn, R), y = dot14(dn, U), z = dot14(dn, F);
+      /* turn rate ~ 1.6 x the sideways component, full rate when behind */
+      s16 tx = clamp((s16)((mul16(x, 26214) >> 14)), -16384, 16384);
+      s16 ty = clamp((s16)((mul16(y, 26214) >> 14)), -16384, 16384);
+      if (z < 0) tx = x < 0 ? -16384 : 16384;
+      tn[0] = tx; tn[1] = ty;
+      s16 sp = z > 13107 ? SPEED * 16 : SPEED * 16 * 35 / 100;
+      for (int i = 0; i < 3; i++) mv[i] = (s16)(mul16(dn[i], sp) >> 14);
+    }
   } else {
     s16 fwd = (pad & P_B) ? 1 : (pad & P_C) ? -1 : 0;
     s16 vert = 0;
@@ -193,22 +187,28 @@ static void step(u16 pad) {
     for (int i = 0; i < 3; i++)
       mv[i] = (s16)((mul16(F[i], fs) + mul16(U[i], vs)) >> 14);
   }
-  /* smooth towards the wanted spin and velocity (1/8 a vblank) */
-  for (int i = 0; i < 3; i++) {
-    s16 want = (s16)(mul16(tn[i], TURN) >> 10);         /* << 4 */
-    spin[i] += (want - spin[i]) >> 3;
-    vel[i] += (mv[i] - vel[i]) >> 3;
-  }
-  rot(F, R, spin[0] >> 4);                               /* yaw */
-  rot(F, U, spin[1] >> 4);                               /* pitch */
-  rot(U, R, spin[2] >> 4);                               /* roll */
+  /* smooth towards the wanted spin and velocity (1/8 a vblank), summing what each vblank adds */
+  s16 want[3], dis[3] = {0, 0, 0};
+  s32 ang[3] = {0, 0, 0};
+  for (int i = 0; i < 3; i++) want[i] = (s16)(mul16(tn[i], TURN) >> 10);   /* << 4 */
+  for (u16 n = 0; n < k; n++)
+    for (int i = 0; i < 3; i++) {
+      spin[i] += (want[i] - spin[i]) >> 3;
+      vel[i] += (mv[i] - vel[i]) >> 3;
+      ang[i] += spin[i];
+      dis[i] += vel[i];
+    }
+  rot(F, R, (s16)(ang[0] >> 4));                         /* yaw */
+  rot(F, U, (s16)(ang[1] >> 4));                         /* pitch */
+  rot(U, R, (s16)(ang[2] >> 4));                         /* roll */
   /* move axis by axis, refusing moves that would put the ship within MARGIN of a wall */
   for (int a = 0; a < 3; a++) {
     s16 q[3] = {P[0], P[1], P[2]};
-    q[a] += vel[a] >> 4;
+    q[a] += dis[a] >> 4;
     if (clear_at(q)) P[a] = q[a];
     else vel[a] = 0;
   }
+  cur_box = box_at_hint(P, cur_box);
 }
 
 /* ------------------------------------------------------------------ bitmap: front end -> fill list */
@@ -355,7 +355,7 @@ int main(void) {
     u16 k = vb - last_vb;
     last_vb = vb;
     if (k > 8) k = 8;
-    while (k--) step(pad);
+    move(pad, k);
     orthonormalise();
     u32 tm = ticks();
 
@@ -367,7 +367,11 @@ int main(void) {
     fp[3] = (s16)frame;
     for (int i = 0; i < 3; i++) { fp[4 + i] = R[i]; fp[7 + i] = U[i]; fp[10 + i] = F[i]; }
     fp[13] = NBOX;
+#if defined(TILES) || defined(OLDFE)
     call_fe();
+#else
+    fe_bitmap(P, R, U, F, (u8 *)FILLIN);
+#endif
     u32 t1 = ticks();
 #ifdef TILES
     call_be();
@@ -386,7 +390,9 @@ int main(void) {
       for (int i = 0; i < 32; i++) *o++ = b[i];
     }
 #else
+#ifdef OLDFE
     build_fill_list();
+#endif
     call_fill();
 #endif
     u32 t2 = ticks();
@@ -396,14 +402,16 @@ int main(void) {
     for (int i = 0; i < 14; i++) cm[1 + i] = fp[i];
 
     while (COMCMD(0) != image) ;                     /* main has finished with the other bank */
+    u32 t3 = ticks();
     swap_banks();
     image++;
     COMSTAT(1) = ms(t2 - t0);
     COMSTAT(2) = ms(t1 - tm);                        /* front end */
     COMSTAT(4) = ms(tm - t0);                        /* movement and collision */
     COMSTAT(3) = autopilot;
-    COMSTAT(5) = box_at(P);
+    COMSTAT(5) = cur_box;
     COMSTAT(6) = vb - prev_vb;                       /* vblanks per loop */
+    COMSTAT(7) = ms(t3 - t2);                        /* waiting for the main CPU (bank swap) */
     prev_vb = vb;
     COMSTAT(0) = image;
   }
