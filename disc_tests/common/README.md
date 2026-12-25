@@ -13,7 +13,7 @@ different back ends:
   8 solids = 616 tiles, 19,712 bytes) is built by the sub CPU at boot from 608 bytes of masks
   and passed through 2M Word RAM.
 
-Run: `run.bat flight_bitmap` or `run.bat flight_tiles` (add `nobuild` to skip the build).
+Run: `fly_bitmap.bat` or `fly_tiles.bat` in the repo root (same as `run.bat flight_bitmap` / `run.bat flight_tiles`) (add `nobuild` to skip the build).
 Pad: d-pad turns, B thrust, C reverse, A + left/right roll, A + up/down slide, Start toggles
 the autopilot (on at boot; it follows the prototype's autopilot waypoints).
 
