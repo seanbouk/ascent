@@ -6,7 +6,8 @@ Run under WSL/Linux with the Genesis Plus GX core:
 
 DIR must hold the BIOS as bios_CD_E.bin / bios_CD_U.bin / bios_CD_J.bin.
 Buttons: b y select start up down left right a x l r (libretro joypad names; on the
-Mega Drive pad, libretro B = MD A, A = MD B, Y = MD C... see the core's mapping).
+Mega Drive pad in Genesis Plus GX: y = A, b = B, a = C). The core reads the pad as one
+bitmask (RETRO_DEVICE_ID_JOYPAD_MASK), which is answered too.
 """
 import argparse, ctypes as C, struct, sys, zlib
 
@@ -111,7 +112,8 @@ def main():
     held = set()
     cbs = [ENV_CB(env), VIDEO_CB(lambda d, w, h, p: video(d, w, h, p) if want[0] else None),
            AUDIO_CB(lambda l, r: None), AUDIO_BATCH_CB(lambda d, n: n), POLL_CB(lambda: None),
-           STATE_CB(lambda port, dev, idx, bid: 1 if port == 0 and dev == 1 and bid in held else 0)]
+           STATE_CB(lambda port, dev, idx, bid: 0 if port or dev != 1 else
+                    sum(1 << b for b in held) if bid == 256 else (1 if bid in held else 0))]
     want = [False]
 
     core = C.CDLL(a.core)
